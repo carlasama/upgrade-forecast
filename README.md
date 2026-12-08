@@ -72,6 +72,18 @@ Probot 14 does not send permissions from `app.yml`, so after registering, open t
 and subscribe to the **Pull request** event. Then install it on the repositories to watch. Set `UPGRADE_FORECAST_AI=on`, with Anthropic credentials on the
 server, to let Claude read the notes. The code is read from the commit's archive in memory; nothing is cloned or stored.
 
+### Deploy (Vercel)
+
+The app also runs as one serverless function, `api/github/webhooks.js`, bundled from `src/vercel.ts` by
+`npm run bundle` (`npm test` fails if the committed bundle is out of date).
+
+1. `npx vercel deploy --prod` from this folder, after `npx vercel login`.
+2. Add the variables from `.env` to the Vercel project: `APP_ID`, `PRIVATE_KEY`, `WEBHOOK_SECRET`
+   (optionally `UPGRADE_FORECAST_AI=on` and `ANTHROPIC_API_KEY`), then deploy again.
+3. In the app's settings on GitHub, set the **Webhook URL** to `https://<project>.vercel.app/api/github/webhooks`.
+
+The function answers when the forecast is done (a few seconds per package, up to the 60 s set in `vercel.json`).
+
 ## Limits
 
 Matching is by name. A hit means the code calls that API, not that it will fail; a change that names no API (a new Node
@@ -89,5 +101,5 @@ npm run typecheck
 
 - [x] Local engine: notes, scanner, heuristic and Claude extractors, Markdown and JSON reports
 - [x] GitHub App (Probot): comment on Dependabot and Renovate pull requests
-- [ ] Deploy the app (serverless webhook handler)
+- [x] Serverless webhook handler for Vercel
 - [ ] Dashboard (Next.js + Postgres): forecast history per repository, and how often each forecast was right
