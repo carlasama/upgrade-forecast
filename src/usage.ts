@@ -51,15 +51,24 @@ export function findUses(src: string, pkg: string, file = ''): Use[] {
   };
   /** Local names bound to the whole module (default or namespace): their `.member` reads count as uses. */
   const objects: { local: string; from: string }[] = [];
+  /** Local names bound to one export: every later mention of them is a call site. */
+  const named: { exported: string; local: string; from: string; line: number }[] = [];
+  const bindNamed = (list: string, from: string, at: number) => {
+    for (const [exported, local] of parseBindings(list)) {
+      add(exported, from, at);
+      named.push({ exported, local, from, line: lineAt(src, at) });
+    }
+  };
 
   // import Default, { named } from 'pkg' | import * as ns from 'pkg' | import { named } from 'pkg'
-  const importRe = new RegExp(`import\\s+(?!type\\s)([\\s\\S]*?)\\s+from\\s+['"]${spec}['"]`, 'g');
+  // the clause has no quotes or semicolons, so a match can't run across an earlier import of another package
+  const importRe = new RegExp(`import\\s+(?!type\\s)([^;'"]*?)\\s+from\\s+['"]${spec}['"]`, 'g');
   for (const m of src.matchAll(importRe)) {
     const clause = m[1], from = m[2], at = m.index!;
     const ns = clause.match(/\*\s+as\s+([\w$]+)/);
     if (ns) objects.push({ local: ns[1], from });
-    const named = clause.match(/\{([\s\S]*?)\}/);
-    if (named) for (const [exported] of parseBindings(named[1])) add(exported, from, at);
+    const braces = clause.match(/\{([\s\S]*?)\}/);
+    if (braces) bindNamed(braces[1], from, at);
     const def = clause.replace(/\{[\s\S]*?\}/, '').replace(/\*\s+as\s+[\w$]+/, '').replace(/,/g, '').trim();
     if (def && /^[\w$]+$/.test(def)) { add('default', from, at); objects.push({ local: def, from }); }
   }
@@ -68,8 +77,18 @@ export function findUses(src: string, pkg: string, file = ''): Use[] {
   const requireRe = new RegExp(`(?:const|let|var)\\s+(\\{[\\s\\S]*?\\}|[\\w$]+)\\s*=\\s*(?:await\\s+import|require)\\(\\s*['"]${spec}['"]\\s*\\)`, 'g');
   for (const m of src.matchAll(requireRe)) {
     const target = m[1], from = m[2], at = m.index!;
-    if (target.startsWith('{')) for (const [exported] of parseBindings(target.slice(1, -1))) add(exported, from, at);
+    if (target.startsWith('{')) bindNamed(target.slice(1, -1), from, at);
     else objects.push({ local: target, from });
+  }
+
+  // call sites of named imports: debounce(...), <Button />, fn passed as a value
+  for (const { exported, local, from, line } of named) {
+    const nameRe = new RegExp(`(?<![\\w$.'"\`])${escapeRe(local)}(?![\\w$'"\`:])`, 'g');
+    for (const m of src.matchAll(nameRe)) {
+      const at = m.index!;
+      if (lineAt(src, at) <= line) continue; // the import itself (and anything above it)
+      add(exported, from, at);
+    }
   }
 
   // member reads on module objects: _.debounce(...), axios.get(...)
@@ -88,23 +107,32 @@ export function findUses(src: string, pkg: string, file = ''): Use[] {
   });
 }
 
+export interface SourceFile { path: string; content: string }
+
+/** Is this a source file worth scanning? `path` uses forward slashes, relative to the project root. */
+export function isSource(p: string): boolean {
+  const parts = p.split('/');
+  if (parts.slice(0, -1).some(d => SKIP_DIRS.has(d) || (d.startsWith('.') && d !== '.storybook'))) return false;
+  const name = parts.at(-1)!;
+  return EXTENSIONS.has(path.extname(name)) && !name.endsWith('.d.ts');
+}
+
 /** Source files under `dir`, skipping dependencies and build output. */
-export function* sourceFiles(dir: string): Generator<string> {
+export function* sourceFiles(dir: string, root = dir): Generator<SourceFile> {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') && entry.name !== '.storybook') continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name)) yield* sourceFiles(full); }
-    else if (EXTENSIONS.has(path.extname(entry.name)) && !entry.name.endsWith('.d.ts')) yield full;
+    const rel = path.relative(root, full).split(path.sep).join('/');
+    if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name) && !entry.name.startsWith('.')) yield* sourceFiles(full, root); }
+    else if (isSource(rel)) yield { path: rel, content: fs.readFileSync(full, 'utf8') };
   }
 }
 
-/** Every use of `pkg` in the project, with paths relative to `root`. */
-export function scanProject(root: string, pkg: string): Use[] {
+/** Every use of `pkg` in a set of files (from disk, or from a repository archive). */
+export function scanFiles(files: Iterable<SourceFile>, pkg: string): Use[] {
   const uses: Use[] = [];
-  for (const file of sourceFiles(root)) {
-    const src = fs.readFileSync(file, 'utf8');
-    if (!src.includes(pkg)) continue;
-    uses.push(...findUses(src, pkg, path.relative(root, file).split(path.sep).join('/')));
-  }
+  for (const f of files) if (f.content.includes(pkg)) uses.push(...findUses(f.content, pkg, f.path));
   return uses;
 }
+
+/** Every use of `pkg` in the project, with paths relative to `root`. */
+export const scanProject = (root: string, pkg: string): Use[] => scanFiles(sourceFiles(root), pkg);

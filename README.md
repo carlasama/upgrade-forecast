@@ -55,6 +55,21 @@ Exit codes: `0` low or unknown, `1` medium, `2` high, `3` error, so it works as 
 - `GITHUB_TOKEN` (optional) raises the GitHub API rate limit.
 - `--ai` uses Claude Opus 5.5 with structured output. Sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`.
 
+## GitHub App
+
+When a pull request changes `package.json` or `package-lock.json` (Dependabot, Renovate, or by hand), the app
+forecasts each upgraded direct dependency against the code at the PR's head commit and keeps **one** comment
+up to date: a summary table, then each forecast, opened when the risk is high. Monorepos: a workspace's
+dependency is checked against that workspace's code.
+
+```
+npm run app        # first run: open http://localhost:3000 to register the app on GitHub (writes .env)
+```
+
+Probot's setup flow reads `app.yml` (permissions: contents read, pull requests and issues write; event: `pull_request`)
+and creates a Smee proxy for webhooks in development. Set `UPGRADE_FORECAST_AI=on`, with Anthropic credentials on the
+server, to let Claude read the notes. The code is read from the commit's archive in memory; nothing is cloned or stored.
+
 ## Limits
 
 Matching is by name. A hit means the code calls that API, not that it will fail; a change that names no API (a new Node
@@ -71,5 +86,6 @@ npm run typecheck
 ## Roadmap
 
 - [x] Local engine: notes, scanner, heuristic and Claude extractors, Markdown and JSON reports
-- [ ] GitHub App (Probot): comment on Dependabot and Renovate pull requests
+- [x] GitHub App (Probot): comment on Dependabot and Renovate pull requests
+- [ ] Deploy the app (serverless webhook handler)
 - [ ] Dashboard (Next.js + Postgres): forecast history per repository, and how often each forecast was right

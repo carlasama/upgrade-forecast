@@ -132,3 +132,8 @@ test('a missing major release never reads as low risk', () => {
   assert.equal(forecast('5.0.0', '6.1.0', [], [], uses).risk, 'unknown');
   assert.equal(forecast('5.1.0', '5.2.0', [{ version: '5.2.0', body: '- faster' }], [], uses, ['6.0.0']).risk, 'unknown');
 });
+
+test('an import of another package above does not shift the line', () => {
+  const uses = findUses(`import fs from 'node:fs';\nimport { defineConfig } from 'vite';\n\nexport default defineConfig({});`, 'vite');
+  assert.deepEqual(uses.map(u => `${u.symbol}:${u.line}`), ['defineConfig:2', 'defineConfig:4']);
+});

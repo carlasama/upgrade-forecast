@@ -1,0 +1,14 @@
+# GitHub App manifest, used by Probot's setup flow (npm run app, then open http://localhost:3000).
+name: Upgrade Forecast
+description: Comments on dependency upgrade pull requests with the breaking changes that touch your code.
+url: https://github.com/carlasama/upgrade-forecast
+hook_attributes:
+  url: https://example.com/  # replaced by the setup flow (Smee proxy in development)
+public: false
+default_events:
+  - pull_request
+default_permissions:
+  contents: read
+  pull_requests: write
+  issues: write  # PR comments go through the issues API
+  metadata: read

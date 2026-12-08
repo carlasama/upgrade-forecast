@@ -4,10 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import semver from 'semver';
-import { forecast, heuristicChanges, type Change } from './analyze.ts';
-import { fetchNotes, missingMajors, packageInfo, sliceChangelog, type ReleaseNote } from './notes.ts';
+import { predict } from './engine.ts';
+import { sliceChangelog, type ReleaseNote } from './notes.ts';
 import { renderReport } from './report.ts';
 import { scanProject } from './usage.ts';
+
+const RISK_EXIT = { high: 2, medium: 1, low: 0, unknown: 0 } as const;
 
 const HELP = `upgrade-forecast <package> [options]
 
@@ -52,42 +54,21 @@ async function main(): Promise<number> {
   const from = values.from ? semver.valid(semver.coerce(values.from)) : installedVersion(dir, pkg);
   if (!from) { console.error(`Could not tell which version of ${pkg} ${dir} uses. Pass --from <version>.`); return 3; }
 
-  let notes: ReleaseNote[], source: string, to: string;
-  let missing: string[] = [];
+  let to = values.to ? semver.valid(semver.coerce(values.to)) ?? undefined : undefined;
+  let local: { notes: ReleaseNote[]; source: string } | undefined;
   if (values.notes) {
-    to = values.to ? semver.valid(semver.coerce(values.to))! : '';
     const md = fs.readFileSync(values.notes, 'utf8');
-    if (!to) {
-      const all = sliceChangelog(md, '0.0.0', '999999.0.0');
-      to = all.at(-1)?.version ?? '';
-    }
+    to ??= sliceChangelog(md, '0.0.0', '999999.0.0').at(-1)?.version;
     if (!to) { console.error('No version headings found in --notes; pass --to <version>.'); return 3; }
-    notes = sliceChangelog(md, from, to);
-    source = path.basename(values.notes);
-  } else {
-    const info = await packageInfo(pkg);
-    to = values.to ? (semver.valid(semver.coerce(values.to)) ?? '') : info.latest;
-    if (!to) { console.error(`Unknown target version for ${pkg}.`); return 3; }
-    ({ notes, source } = await fetchNotes(info, from, to));
-    missing = missingMajors(info, notes, from, to);
+    local = { notes: sliceChangelog(md, from, to), source: path.basename(values.notes) };
   }
-  if (semver.lte(to, from)) { console.error(`${pkg} is already at ${from} (target ${to}). Nothing to forecast.`); return 0; }
+  if (to && semver.lte(to, from)) { console.error(`${pkg} is already at ${from} (target ${to}). Nothing to forecast.`); return 0; }
 
-  const uses = scanProject(dir, pkg);
-  let changes: Change[];
-  let extractor: 'heuristic' | 'claude' = 'heuristic';
-  if (values.ai) {
-    const { aiChanges } = await import('./ai.ts');
-    changes = await aiChanges(pkg, notes, [...new Set(uses.map(u => u.symbol))]);
-    extractor = 'claude';
-  } else {
-    changes = heuristicChanges(notes);
-  }
-
-  const f = forecast(from, to, notes, changes, uses, missing);
-  if (values.json) console.log(JSON.stringify({ package: pkg, from, to, notesSource: source, ...f, uses }, null, 2));
-  else console.log(renderReport({ pkg, from, to, forecast: f, uses, notesSource: source, notesCount: notes.length, extractor }));
-  return { high: 2, medium: 1, low: 0, unknown: 0 }[f.risk];
+  const r = await predict({ pkg, from, to, uses: scanProject(dir, pkg), ai: values.ai, notes: local });
+  if (semver.lte(r.to, from)) { console.error(`${pkg} is already at ${from} (latest ${r.to}). Nothing to forecast.`); return 0; }
+  if (values.json) console.log(JSON.stringify({ package: pkg, from, to: r.to, notesSource: r.notesSource, ...r.forecast, uses: r.uses }, null, 2));
+  else console.log(renderReport(r));
+  return RISK_EXIT[r.forecast.risk];
 }
 
 main().then(code => { process.exitCode = code; }, e => {
