@@ -71,7 +71,7 @@ export function createApp(options: AppOptions = {}): ApplicationFunction {
       const pr = context.payload.pull_request;
       const bumps = await findBumps(context);
       if (!bumps.length) return;
-      context.log.info(`PR #${pr.number}: forecasting ${bumps.map(b => `${b.name} ${b.from}→${b.to}`).join(', ')}`);
+      context.log.info(`PR #${pr.number}: forecasting ${bumps.map(b => `${b.name} ${b.from} -> ${b.to}`).join(', ')}`);
 
       let outcomes: Outcome[];
       if (bumps.length > MAX_PACKAGES) {
