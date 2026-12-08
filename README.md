@@ -66,8 +66,10 @@ dependency is checked against that workspace's code.
 npm run app        # first run: open http://localhost:3000 to register the app on GitHub (writes .env)
 ```
 
-Probot's setup flow reads `app.yml` (permissions: contents read, pull requests and issues write; event: `pull_request`)
-and creates a Smee proxy for webhooks in development. Set `UPGRADE_FORECAST_AI=on`, with Anthropic credentials on the
+Probot's setup flow registers the app from `app.yml` and creates a Smee proxy for webhooks in development.
+Probot 14 does not send permissions from `app.yml`, so after registering, open the app's settings on GitHub
+(**Permissions & events**) and set **Contents: Read-only**, **Issues: Read and write**, **Pull requests: Read and write**,
+and subscribe to the **Pull request** event. Then install it on the repositories to watch. Set `UPGRADE_FORECAST_AI=on`, with Anthropic credentials on the
 server, to let Claude read the notes. The code is read from the commit's archive in memory; nothing is cloned or stored.
 
 ## Limits
