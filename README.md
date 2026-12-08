@@ -5,6 +5,8 @@ Before you merge a dependency upgrade, see what it breaks **in your code**.
 Upgrade Forecast reads the release notes between the version you have and the one you are moving to,
 pulls out the breaking changes, and points to the lines of your project that call the APIs they touch.
 
+Illustrative output (made-up package):
+
 ```
 $ npx tsx src/cli.ts date-lib --to 3.0.0
 
