@@ -1,0 +1,38 @@
+{
+  "name": "upgrade-forecast",
+  "version": "0.1.0",
+  "description": "Before you merge a dependency upgrade: reads the release notes and points to the lines of your code that the breaking changes touch.",
+  "type": "module",
+  "bin": {
+    "upgrade-forecast": "src/cli.ts"
+  },
+  "scripts": {
+    "forecast": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts"
+  },
+  "keywords": ["dependencies", "semver", "changelog", "dependabot", "renovate"],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0",
+    "@electric-sql/pglite": "^0.5.16",
+    "next": "^15.5.29",
+    "pg": "^8.23.1",
+    "probot": "^14.3.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "semver": "^7.8.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.0",
+    "@types/semver": "^7.8.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,73 @@
+# Upgrade Forecast
+
+Before you merge a dependency upgrade, see what it breaks **in your code**.
+
+Upgrade Forecast reads the release notes between the version you have and the one you are moving to,
+pulls out the breaking changes, and points to the lines of your project that call the APIs they touch.
+
+```
+$ npx tsx src/cli.ts date-lib --to 3.0.0
+
+## Upgrade forecast: `date-lib` 2.4.1 → 3.0.0
+
+**Risk: 🔴 High** · major bump · 14 use(s) in 6 file(s)
+
+### What breaks here
+
+**3.0.0** · removed · Removed `legacyParse()`; use `parse()` instead.
+- `src/orders/import.ts:42` `const d = legacyParse(row.date)`
+- `src/reports/month.ts:17` `legacyParse(input)`
+```
+
+The same Markdown is meant to become a pull request comment when Dependabot or Renovate opens an upgrade PR.
+
+## How it works
+
+1. **Versions.** The current version comes from `node_modules`, or from the range in `package.json`. The target is the latest on npm, or `--to`.
+2. **Release notes.** GitHub Releases for every version in range; the changelog (root or `packages/<name>/` in monorepos) fills
+   the releases that only say "see CHANGELOG.md". Prereleases are skipped unless the target is one.
+3. **Breaking changes.** Two extractors return the same shape:
+   - a keyword heuristic, offline and free, that reads "Breaking" sections and skips conventional *Fixes / Features / Chores* sections;
+   - `--ai`: Claude reads the notes and returns structured changes (kind, affected API names, migration hint).
+4. **Your code.** A scanner finds imports and requires of the package (named, default, namespace, subpaths, dynamic `import()`)
+   and the members read from them (`_.get`, `axios.create`).
+5. **Forecast.** Matching and scoring are deterministic in both modes: Claude only reads, it never decides the risk.
+
+| Risk | When |
+| --- | --- |
+| 🔴 High | A removed, renamed or re-signed API is called by the project |
+| 🟠 Medium | A deprecation or behavior change touches a used API, or a major upgrade lists breaking changes that name nothing used here |
+| ⚪ Unknown | A major release in range has no notes to read |
+| 🟢 Low | Nothing listed touches the project, or the package is not imported |
+
+## Use
+
+```
+npm install
+npx tsx src/cli.ts <package> [--to <version>] [--dir <project>] [--ai] [--json]
+npx tsx src/cli.ts <package> --notes CHANGELOG.md --from 2.0.0    # offline, from a local changelog
+```
+
+Exit codes: `0` low or unknown, `1` medium, `2` high, `3` error, so it works as a CI gate.
+
+- `GITHUB_TOKEN` (optional) raises the GitHub API rate limit.
+- `--ai` uses Claude Opus 5.5 with structured output. Sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`.
+
+## Limits
+
+Matching is by name. A hit means the code calls that API, not that it will fail; a change that names no API (a new Node
+requirement, a changed default) is listed but not tied to a line. The scanner reads source with regular expressions,
+not a type checker: re-exports and aliases passed between files are not followed.
+
+## Develop
+
+```
+npm test           # node:test, offline
+npm run typecheck
+```
+
+## Roadmap
+
+- [x] Local engine: notes, scanner, heuristic and Claude extractors, Markdown and JSON reports
+- [ ] GitHub App (Probot): comment on Dependabot and Renovate pull requests
+- [ ] Dashboard (Next.js + Postgres): forecast history per repository, and how often each forecast was right
