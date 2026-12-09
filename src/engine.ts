@@ -18,10 +18,16 @@ export interface PredictOptions {
   notes?: { notes: ReleaseNote[]; source: string };
 }
 
-export async function extractChanges(pkg: string, notes: ReleaseNote[], uses: Use[], ai: boolean): Promise<{ changes: Change[]; extractor: ReportInput['extractor'] }> {
+/** With ai, Claude reads the notes; if that fails (no credits, no credentials, an outage), the keyword
+ *  heuristic still gives a forecast and aiError says why Claude was not used. */
+export async function extractChanges(pkg: string, notes: ReleaseNote[], uses: Use[], ai: boolean): Promise<{ changes: Change[]; extractor: ReportInput['extractor']; aiError?: string }> {
   if (!ai) return { changes: heuristicChanges(notes), extractor: 'heuristic' };
-  const { aiChanges } = await import('./ai.ts');
-  return { changes: await aiChanges(pkg, notes, [...new Set(uses.map(u => u.symbol))]), extractor: 'claude' };
+  try {
+    const { aiChanges } = await import('./ai.ts');
+    return { changes: await aiChanges(pkg, notes, [...new Set(uses.map(u => u.symbol))]), extractor: 'claude' };
+  } catch (e) {
+    return { changes: heuristicChanges(notes), extractor: 'heuristic', aiError: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 export async function predict(o: PredictOptions): Promise<ReportInput> {
@@ -36,9 +42,9 @@ export async function predict(o: PredictOptions): Promise<ReportInput> {
     ({ notes, source } = await fetchNotes(info, o.from, to));
     missing = missingMajors(info, notes, o.from, to);
   }
-  const { changes, extractor } = await extractChanges(o.pkg, notes, uses, !!o.ai);
+  const { changes, extractor, aiError } = await extractChanges(o.pkg, notes, uses, !!o.ai);
   return {
-    pkg: o.pkg, from: o.from, to: to!, uses, notesSource: source, notesCount: notes.length, extractor,
+    pkg: o.pkg, from: o.from, to: to!, uses, notesSource: source, notesCount: notes.length, extractor, aiError,
     forecast: forecast(o.from, to!, notes, changes, uses, missing),
   };
 }

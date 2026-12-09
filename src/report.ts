@@ -13,6 +13,8 @@ export interface ReportInput {
   notesSource: string;
   notesCount: number;
   extractor: 'heuristic' | 'claude';
+  /** Set when Claude was asked to read the notes but could not; the heuristic was used instead. */
+  aiError?: string;
 }
 
 const where = (u: Use) => `\`${u.file}:${u.line}\``;
@@ -50,6 +52,6 @@ export function renderReport(r: ReportInput): string {
     out.push('', `<details><summary>APIs this project uses (${symbols.length})</summary>`, '', symbols.map(s => `\`${s}\``).join(' · '), '', '</details>');
   }
 
-  out.push('', `<sub>Notes: ${r.notesCount} release(s) from ${r.notesSource}. Changes read by ${r.extractor === 'claude' ? 'Claude' : 'keyword heuristic (run with --ai for a closer read)'}. Matching is by name: a hit means the code calls that API, not that it will fail.</sub>`);
+  out.push('', `<sub>Notes: ${r.notesCount} release(s) from ${r.notesSource}. Changes read by ${r.extractor === 'claude' ? 'Claude' : r.aiError ? `keyword heuristic, because Claude was not available: ${r.aiError}` : 'keyword heuristic (run with --ai for a closer read)'}. Matching is by name: a hit means the code calls that API, not that it will fail.</sub>`);
   return out.join('\n');
 }

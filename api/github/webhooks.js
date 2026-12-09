@@ -26,7 +26,11 @@ function explain(e) {
   if (e instanceof Anthropic.AuthenticationError) throw new Error("No valid Claude credentials. Run `ant auth login`, or set ANTHROPIC_API_KEY.");
   if (e instanceof Anthropic.RateLimitError) throw new Error("Claude API rate limit reached. Try again in a minute, or run without --ai.");
   if (e instanceof Anthropic.APIConnectionError) throw new Error("Could not reach the Claude API. Check the connection, or run without --ai.");
-  if (e instanceof Anthropic.APIError) throw new Error(`Claude API error (${e.status}): ${e.message}`);
+  if (e instanceof Anthropic.APIError) {
+    const detail = e.error?.error?.message ?? e.message;
+    if (/credit balance/i.test(detail)) throw new Error("The Claude API account has no credits left (Plans & Billing in the Claude Console).");
+    throw new Error(`Claude API error (${e.status}): ${detail}`);
+  }
   throw e;
 }
 async function aiChanges(pkg, notes, usedNames) {
@@ -425,8 +429,12 @@ function scanFiles(files, pkg) {
 // src/engine.ts
 async function extractChanges(pkg, notes, uses, ai) {
   if (!ai) return { changes: heuristicChanges(notes), extractor: "heuristic" };
-  const { aiChanges: aiChanges2 } = await Promise.resolve().then(() => (init_ai(), ai_exports));
-  return { changes: await aiChanges2(pkg, notes, [...new Set(uses.map((u) => u.symbol))]), extractor: "claude" };
+  try {
+    const { aiChanges: aiChanges2 } = await Promise.resolve().then(() => (init_ai(), ai_exports));
+    return { changes: await aiChanges2(pkg, notes, [...new Set(uses.map((u) => u.symbol))]), extractor: "claude" };
+  } catch (e) {
+    return { changes: heuristicChanges(notes), extractor: "heuristic", aiError: e instanceof Error ? e.message : String(e) };
+  }
 }
 async function predict(o) {
   const uses = o.uses ?? scanFiles(o.files ?? [], o.pkg);
@@ -440,7 +448,7 @@ async function predict(o) {
     ({ notes, source } = await fetchNotes(info, o.from, to));
     missing = missingMajors(info, notes, o.from, to);
   }
-  const { changes, extractor } = await extractChanges(o.pkg, notes, uses, !!o.ai);
+  const { changes, extractor, aiError } = await extractChanges(o.pkg, notes, uses, !!o.ai);
   return {
     pkg: o.pkg,
     from: o.from,
@@ -449,6 +457,7 @@ async function predict(o) {
     notesSource: source,
     notesCount: notes.length,
     extractor,
+    aiError,
     forecast: forecast(o.from, to, notes, changes, uses, missing)
   };
 }
@@ -485,7 +494,7 @@ function renderReport(r) {
     const symbols = [...new Set(r.uses.map((u) => u.symbol))].sort();
     out.push("", `<details><summary>APIs this project uses (${symbols.length})</summary>`, "", symbols.map((s) => `\`${s}\``).join(" \xB7 "), "", "</details>");
   }
-  out.push("", `<sub>Notes: ${r.notesCount} release(s) from ${r.notesSource}. Changes read by ${r.extractor === "claude" ? "Claude" : "keyword heuristic (run with --ai for a closer read)"}. Matching is by name: a hit means the code calls that API, not that it will fail.</sub>`);
+  out.push("", `<sub>Notes: ${r.notesCount} release(s) from ${r.notesSource}. Changes read by ${r.extractor === "claude" ? "Claude" : r.aiError ? `keyword heuristic, because Claude was not available: ${r.aiError}` : "keyword heuristic (run with --ai for a closer read)"}. Matching is by name: a hit means the code calls that API, not that it will fail.</sub>`);
   return out.join("\n");
 }
 

@@ -31,7 +31,11 @@ function explain(e: unknown): never {
   if (e instanceof Anthropic.AuthenticationError) throw new Error('No valid Claude credentials. Run `ant auth login`, or set ANTHROPIC_API_KEY.');
   if (e instanceof Anthropic.RateLimitError) throw new Error('Claude API rate limit reached. Try again in a minute, or run without --ai.');
   if (e instanceof Anthropic.APIConnectionError) throw new Error('Could not reach the Claude API. Check the connection, or run without --ai.');
-  if (e instanceof Anthropic.APIError) throw new Error(`Claude API error (${e.status}): ${e.message}`);
+  if (e instanceof Anthropic.APIError) {
+    const detail = (e.error as { error?: { message?: string } } | undefined)?.error?.message ?? e.message;
+    if (/credit balance/i.test(detail)) throw new Error('The Claude API account has no credits left (Plans & Billing in the Claude Console).');
+    throw new Error(`Claude API error (${e.status}): ${detail}`);
+  }
   throw e;
 }
 
