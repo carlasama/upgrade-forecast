@@ -5,6 +5,8 @@ Before you merge a dependency upgrade, see what it breaks **in your code**.
 Upgrade Forecast reads the release notes between the version you have and the one you are moving to,
 pulls out the breaking changes, and points to the lines of your project that call the APIs they touch.
 
+It runs as a command line tool, and as a GitHub App (deployed on Vercel) that comments on upgrade pull requests.
+
 Illustrative output (made-up package):
 
 ```
