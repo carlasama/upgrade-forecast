@@ -3,6 +3,6 @@
   "framework": null,
   "buildCommand": "",
   "functions": {
-    "api/github/webhooks.js": { "maxDuration": 60 }
+    "api/github/webhooks.js": { "maxDuration": 300 }
   }
 }

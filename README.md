@@ -82,7 +82,7 @@ The app also runs as one serverless function, `api/github/webhooks.js`, bundled 
    (optionally `UPGRADE_FORECAST_AI=on` and `ANTHROPIC_API_KEY`), then deploy again.
 3. In the app's settings on GitHub, set the **Webhook URL** to `https://<project>.vercel.app/api/github/webhooks`.
 
-The function answers when the forecast is done (a few seconds per package, up to the 60 s set in `vercel.json`).
+The function answers when the forecast is done (a few seconds per package, up to the 300 s set in `vercel.json`; with Claude reading the notes it can take a minute or two).
 
 ## Limits
 
