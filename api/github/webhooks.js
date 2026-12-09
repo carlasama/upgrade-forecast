@@ -494,7 +494,7 @@ function renderReport(r) {
     const symbols = [...new Set(r.uses.map((u) => u.symbol))].sort();
     out.push("", `<details><summary>APIs this project uses (${symbols.length})</summary>`, "", symbols.map((s) => `\`${s}\``).join(" \xB7 "), "", "</details>");
   }
-  out.push("", `<sub>Notes: ${r.notesCount} release(s) from ${r.notesSource}. Changes read by ${r.extractor === "claude" ? "Claude" : r.aiError ? `keyword heuristic, because Claude was not available: ${r.aiError}` : "keyword heuristic (run with --ai for a closer read)"}. Matching is by name: a hit means the code calls that API, not that it will fail.</sub>`);
+  out.push("", `<sub>Notes: ${r.notesCount} release(s) from ${r.notesSource}. Changes read by ${r.extractor === "claude" ? "Claude" : r.aiError ? `keyword heuristic, because Claude was not available: ${r.aiError.replace(/\.$/, "")}` : "keyword heuristic (run with --ai for a closer read)"}. Matching is by name: a hit means the code calls that API, not that it will fail.</sub>`);
   return out.join("\n");
 }
 
